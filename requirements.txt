@@ -1,0 +1,13 @@
+opencv-python>=4.8.0
+ultralytics>=8.0.0
+# Note: numpy version must match system numpy used by picamera2 to avoid binary incompatibility
+# System numpy is typically 1.24.x on Raspberry Pi OS Bookworm
+# If you get "numpy.dtype size changed" error, check system version and match it:
+# python3 -c "import numpy; print(numpy.__version__)"
+numpy==1.24.2
+PyYAML>=6.0
+# Note: picamera2 should be installed via system package manager:
+# sudo apt install python3-picamera2
+# It has system dependencies (libcap-dev) that are easier to manage via apt
+# If you must use pip, install system dependencies first:
+# sudo apt install libcap-dev

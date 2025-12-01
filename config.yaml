@@ -1,0 +1,34 @@
+# Cat Detection Recording System Configuration
+
+# Detection settings
+detection:
+  threshold: 0.5  # Confidence threshold for cat detection (0.0-1.0)
+  model_size: 640  # Input size for YOLO model (smaller = faster but less accurate)
+
+# Camera settings
+camera:
+  device: "0"  # Camera index for picamera2 (0 = first camera, use libcamera-hello --list-cameras to find available cameras)
+  fps: 10  # Target frames per second
+  resolution:
+    width: 640
+    height: 480
+  # Optional: Camera controls for IR/low-light optimization
+  # Uncomment and adjust values as needed for your IR camera setup
+  # controls:
+  #   ExposureTime: 10000  # Exposure time in microseconds (optional)
+  #   AnalogueGain: 2.0    # Analogue gain multiplier (optional)
+  #   AeEnable: true        # Auto-exposure enable/disable (optional)
+
+# Recording settings
+recording:
+  duration_seconds: 60  # Recording duration when cat is detected
+  output_dir: "recordings"  # Directory to save recordings
+  # Examples:
+  #   - Relative path: "recordings" (saves to ./recordings)
+  #   - Absolute path: "/home/pi/cat_videos" (saves to /home/pi/cat_videos)
+  #   - Home expansion: "~/cat_recordings" (saves to /home/user/cat_recordings)
+
+# Model settings
+model:
+  name: "yolov8n.pt"  # YOLOv8 nano model file
+  cat_class_id: 15  # COCO dataset class ID for "cat"
