@@ -122,9 +122,32 @@ class Camera:
                     else:
                         logger.warning(f"Invalid AeEnable value: {ae_enable}. Must be true/false. Ignoring.")
             
-            # Create video configuration with resolution and controls
+            # Detect full sensor resolution
+            # When a specific resolution is requested (e.g., 640x480), picamera2 may crop the sensor
+            # to match that resolution. To capture the full field of view like rpicam-hello does,
+            # we detect the full sensor size by querying the preview configuration (which uses
+            # the full sensor by default) and use that for video capture.
+            try:
+                preview_config = self.picam2.create_preview_configuration()
+                full_sensor_size = preview_config['main']['size']
+                logger.info(f"Detected full sensor resolution: {full_sensor_size[0]}x{full_sensor_size[1]}")
+            except Exception as e:
+                logger.warning(f"Could not detect full sensor size: {e}. Using configured resolution.")
+                full_sensor_size = None
+            
+            # Use full sensor resolution instead of the configured resolution
+            # This ensures we capture the full field of view like rpicam-hello does
+            if full_sensor_size:
+                capture_resolution = full_sensor_size
+                logger.info(f"Using full sensor resolution: {capture_resolution[0]}x{capture_resolution[1]} "
+                           f"(configured was {self.resolution[0]}x{self.resolution[1]})")
+            else:
+                capture_resolution = self.resolution
+                logger.info(f"Using configured resolution: {capture_resolution[0]}x{capture_resolution[1]}")
+            
+            # Create video configuration with full sensor resolution
             video_config = self.picam2.create_video_configuration(
-                main={"size": self.resolution},
+                main={"size": capture_resolution},
                 controls=controls_dict
             )
             
