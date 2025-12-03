@@ -1,4 +1,18 @@
-"""Configuration defaults for the cat detection recording system."""
+"""Configuration management for the cat detection recording system.
+
+This module handles loading and accessing configuration from YAML files.
+It provides getter functions for all configuration values with fallback
+to hardcoded defaults if the YAML file is missing or invalid.
+
+Configuration is loaded from config.yaml (or a custom path) and can be
+overridden by command-line arguments in main.py.
+
+Example:
+    Load configuration and get values::
+        config.initialize_config(Path("config.yaml"))
+        threshold = config.get_detection_threshold()
+        output_dir = config.get_output_dir()
+"""
 
 import logging
 import yaml

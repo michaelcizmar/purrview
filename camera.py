@@ -1,4 +1,33 @@
-"""Camera interface using picamera2 library."""
+"""Camera interface using picamera2 library.
+
+This module provides a Camera class that wraps the picamera2 library for
+Raspberry Pi camera modules. It handles camera initialization, frame capture,
+and automatic detection of full sensor resolution to avoid cropping.
+
+The Camera class automatically detects and uses the full sensor resolution
+(e.g., 3280x2464 for Camera Module 2) instead of cropping to a smaller
+resolution, ensuring the full field of view is captured.
+
+Key Features:
+    - Automatic full sensor resolution detection
+    - Frame rate control
+    - Camera validation
+    - Error handling and recovery
+    - Support for IR camera controls (exposure, gain)
+
+Example:
+    Basic usage::
+        camera = Camera(device="0", resolution=(640, 480), fps=10)
+        if camera.open():
+            frame = camera.read_frame()
+            camera.release()
+
+    Using context manager::
+        with Camera() as cam:
+            for frame in cam.read_frames():
+                # Process frame
+                pass
+"""
 
 import logging
 import numpy as np
@@ -17,7 +46,32 @@ logger = logging.getLogger(__name__)
 
 
 class Camera:
-    """Wrapper for picamera2 camera interface."""
+    """Wrapper for picamera2 camera interface.
+
+    Provides a high-level interface for Raspberry Pi camera modules using
+    picamera2. Automatically detects full sensor resolution and handles frame
+    conversion to OpenCV-compatible BGR format.
+
+    The camera automatically uses the full sensor resolution (detected from
+    preview configuration) to ensure the complete field of view is captured,
+    matching the behavior of rpicam-hello.
+
+    Attributes:
+        device: Camera device identifier (string, typically "0" for first camera).
+        resolution: Requested resolution tuple (width, height). Note: Actual resolution may be full sensor size.
+        fps: Target frames per second.
+        picam2: Internal Picamera2 instance (None until opened).
+        frame_time: Calculated time per frame (1.0 / fps).
+        last_frame_time: Timestamp of last frame read.
+
+    Example:
+        >>> camera = Camera(device="0", resolution=(640, 480), fps=10)
+        >>> if camera.open():
+        ...     actual_res = camera.get_resolution()
+        ...     print(f"Actual resolution: {actual_res}")
+        >>>     success, frame = camera.read_frame()
+        >>>     camera.release()
+    """
 
     def __init__(
         self,
@@ -25,14 +79,29 @@ class Camera:
         resolution: Tuple[int, int] = DEFAULT_RESOLUTION,
         fps: int = DEFAULT_FPS,
     ):
-        """
-        Initialize camera.
+        """Initialize camera instance.
+
+        Creates a Camera instance but does not open the camera hardware.
+        Call open() to actually start the camera.
 
         Args:
-            device: Camera index (e.g., "0") for multiple cameras. 
-                   Defaults to "0" for first camera. picamera2 auto-detects the camera.
-            resolution: Tuple of (width, height)
-            fps: Target frames per second
+            device: Camera device identifier. Can be:
+                   - Camera index as string: "0", "1", etc. (recommended)
+                   - Device path: "/dev/video0" (converted to index)
+                   Defaults to "0" for first camera.
+            resolution: Requested resolution tuple (width, height). Note: The
+                      actual resolution used will be the full sensor resolution
+                      (detected automatically) to avoid cropping.
+            fps: Target frames per second for frame capture. Must be positive.
+
+        Raises:
+            ImportError: If picamera2 is not installed or not available in the
+                        current Python environment.
+
+        Note:
+            The camera hardware is not accessed until open() is called. This
+            allows creating Camera instances without immediately claiming the
+            camera resource.
         """
         if not PICAMERA2_AVAILABLE:
             import sys
@@ -74,11 +143,23 @@ class Camera:
         self.last_frame_time = 0.0
 
     def open(self) -> bool:
-        """
-        Open the camera using picamera2.
+        """Open and configure the camera using picamera2.
+
+        Initializes the camera hardware, detects full sensor resolution, and
+        configures video capture. Applies optional camera controls from config
+        (exposure time, gain, auto-exposure) for IR/low-light optimization.
+
+        The camera automatically uses the full sensor resolution (e.g., 3280x2464
+        for Camera Module 2) instead of cropping to the requested resolution,
+        ensuring the complete field of view is captured.
 
         Returns:
-            True if camera opened successfully, False otherwise
+            True if camera opened and configured successfully, False otherwise.
+
+        Note:
+            This method must be called before reading frames. If it fails,
+            check camera hardware connections and ensure no other process is
+            using the camera.
         """
         try:
             # Create Picamera2 instance
@@ -193,31 +274,41 @@ class Camera:
             return False
 
     def _convert_frame(self, frame: np.ndarray) -> np.ndarray:
-        """
-        Convert a frame from picamera2 format to OpenCV-compatible BGR format.
+        """Convert a frame from picamera2 format to OpenCV-compatible BGR format.
         
-        Handles RGB and RGBA frames, ensuring the result is:
-        - 3-channel BGR format
-        - uint8 dtype
-        - Contiguous and writable array
-        
+        Converts frames from picamera2's RGB/RGBA format to OpenCV's BGR format.
+        Handles both 3-channel (RGB) and 4-channel (RGBA) input frames, ensuring
+        the output is always a writable, contiguous 3-channel BGR array.
+
         Args:
-            frame: Raw frame from picamera2 (RGB or RGBA)
+            frame: Raw frame from picamera2. Can be RGB (shape: [H, W, 3]) or
+                  RGBA (shape: [H, W, 4]). May be read-only or non-contiguous.
             
         Returns:
-            Converted frame in BGR format, ready for OpenCV operations
+            Converted frame in BGR format (shape: [H, W, 3], dtype: uint8).
+            The array is guaranteed to be contiguous and writable, suitable for
+            OpenCV operations like cv2.putText(), cv2.rectangle(), etc.
+
+        Note:
+            This is a private method used internally by read_frame() and
+            read_frames(). It ensures frames are compatible with OpenCV functions
+            that require writable arrays.
         """
-        # Ensure uint8 dtype
+        # Ensure uint8 dtype (picamera2 may return float or other types)
         frame = frame.astype(np.uint8)
         
         # Handle 4-channel RGBA frames by taking only RGB channels
+        # YOLOv8 expects 3-channel input, and OpenCV BGR also uses 3 channels
         if len(frame.shape) == 3 and frame.shape[2] == 4:
             frame = frame[:, :, :3]  # Take only RGB channels, drop alpha
         
         # Convert RGB to BGR for OpenCV compatibility
-        frame = frame[:, :, ::-1]
+        # OpenCV uses BGR color order, picamera2 uses RGB
+        frame = frame[:, :, ::-1]  # Reverse channel order: RGB -> BGR
         
         # Always create a fresh contiguous copy to ensure OpenCV compatibility
+        # Some OpenCV functions (e.g., putText, rectangle) require writable arrays
+        # and may fail with read-only or non-contiguous arrays from picamera2
         frame = np.ascontiguousarray(frame, dtype=np.uint8)
         
         return frame
@@ -252,6 +343,7 @@ class Camera:
         if self.picam2 is None:
             raise RuntimeError("Camera not opened. Call open() first.")
 
+        # Throttling variables to prevent log spam during camera issues
         consecutive_failures = 0
         last_warning_time = 0.0
         last_error_time = 0.0

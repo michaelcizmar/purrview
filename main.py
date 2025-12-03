@@ -1,5 +1,27 @@
 #!/usr/bin/env python3
-"""Main entry point for cat detection and recording system."""
+"""Main entry point for cat detection and recording system.
+
+This module provides the command-line interface and main monitoring loop for
+a Raspberry Pi-based cat detection and video recording system. It uses an IR
+camera (picamera2), YOLOv8 object detection model, and OpenCV for video
+processing and recording.
+
+The system continuously monitors camera input, detects cats using a pre-trained
+YOLOv8 model, and automatically records video clips when cats are detected.
+
+Example:
+    Basic usage with default settings::
+        python3 main.py
+
+    With custom output directory::
+        python3 main.py --output-dir /mnt/nfs
+
+    Test camera recording (10 seconds, no detection)::
+        python3 main.py --test-record
+
+    With preview window::
+        python3 main.py --show-preview
+"""
 
 import argparse
 import logging
@@ -21,17 +43,27 @@ import config
 
 
 def parse_resolution(resolution_str: str) -> Tuple[int, int]:
-    """
-    Parse resolution string in format 'WIDTHxHEIGHT'.
+    """Parse resolution string in format 'WIDTHxHEIGHT'.
+
+    Converts a resolution string like "640x480" into a tuple of integers.
+    The format is case-insensitive and accepts 'x' or 'X' as separator.
 
     Args:
-        resolution_str: String like '640x480'
+        resolution_str: Resolution string in format 'WIDTHxHEIGHT', e.g., '640x480',
+                       '1920x1080', or '3280x2464'.
 
     Returns:
-        Tuple of (width, height)
+        Tuple of (width, height) as integers.
 
     Raises:
-        ValueError: If format is invalid
+        ValueError: If the format is invalid, contains non-numeric values,
+                   or if width/height are not positive integers.
+
+    Example:
+        >>> parse_resolution("640x480")
+        (640, 480)
+        >>> parse_resolution("1920X1080")
+        (1920, 1080)
     """
     try:
         parts = resolution_str.lower().split("x")
@@ -50,12 +82,25 @@ def parse_resolution(resolution_str: str) -> Tuple[int, int]:
 
 
 def draw_detections(frame: np.ndarray, detections: List["Detection"]) -> None:
-    """
-    Draw bounding boxes and labels on frame for detected cats.
+    """Draw bounding boxes and labels on frame for detected cats.
+
+    Draws green bounding boxes around detected cats and adds a label showing
+    the object class and confidence score. The frame is modified in-place.
 
     Args:
-        frame: Frame to draw on (BGR numpy array)
-        detections: List of Detection objects
+        frame: Frame to draw on (BGR numpy array, shape: [height, width, 3]).
+               Must be writable and contiguous.
+        detections: List of Detection objects containing bounding box coordinates
+                   and confidence scores.
+
+    Note:
+        The frame must be writable. If using frames from picamera2, ensure they
+        are converted to writable format using camera._convert_frame().
+
+    Example:
+        >>> detections = [Detection(label="cat", confidence=0.85, bbox=(100, 50, 200, 150))]
+        >>> draw_detections(frame, detections)
+        # Frame now has green bounding box and label drawn
     """
     for det in detections:
         x1, y1, x2, y2 = [int(coord) for coord in det.bbox]
@@ -79,12 +124,23 @@ def draw_detections(frame: np.ndarray, detections: List["Detection"]) -> None:
         cv2.putText(frame, label, (x1, label_y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2)
 
 
-def setup_logging(log_level: str = "INFO"):
-    """
-    Configure logging for the application.
+def setup_logging(log_level: str = "INFO") -> None:
+    """Configure logging for the application.
+
+    Sets up Python's logging module with a standard format that includes
+    timestamp, logger name, level, and message. This is called early in main()
+    to ensure all modules can use logging.
 
     Args:
-        log_level: Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
+        log_level: Logging level string. Must be one of: "DEBUG", "INFO",
+                  "WARNING", "ERROR", "CRITICAL". Case-insensitive.
+
+    Raises:
+        ValueError: If log_level is not a valid logging level.
+
+    Example:
+        >>> setup_logging("DEBUG")
+        # All modules can now use logging.getLogger(__name__)
     """
     numeric_level = getattr(logging, log_level.upper(), None)
     if not isinstance(numeric_level, int):
@@ -97,8 +153,33 @@ def setup_logging(log_level: str = "INFO"):
     )
 
 
-def main():
-    """Main monitoring loop."""
+def main() -> None:
+    """Main entry point and monitoring loop for cat detection system.
+
+    This function:
+        1. Parses command-line arguments (with config file fallback)
+        2. Initializes camera, detector, and recorder
+        3. Runs the main monitoring loop:
+           - Continuously reads frames from camera
+           - Detects cats using YOLOv8 model
+           - Starts recording when cats are detected
+           - Records for configured duration
+        4. Handles cleanup and error conditions
+
+    The function supports two modes:
+    - Normal mode: Continuous monitoring with cat detection
+    - Test mode: Record 10 seconds of camera footage (--test-record)
+
+    Command-line arguments override values from config.yaml. See --help for
+    all available options.
+
+    Exit codes:
+        0: Normal exit (Ctrl+C or successful completion)
+        1: Error (camera failure, invalid arguments, etc.)
+
+    Raises:
+        SystemExit: On invalid arguments or critical errors.
+    """
     parser = argparse.ArgumentParser(
         description="Monitor IR camera and record video when cats are detected"
     )
@@ -402,26 +483,32 @@ def main():
 
             frame_count += 1
 
-            # Run detection
+            # Run detection on current frame
+            # YOLOv8 model processes the frame and returns list of Detection objects
             detections = detector.detect_cats(frame, threshold=threshold)
 
             # Check if we should start recording
+            # Only start if: (1) not already recording, (2) at least one cat detected
             if not recorder.is_recording() and len(detections) > 0:
                 # Cat detected - start recording
+                # Generate timestamped filename and get actual camera resolution
                 output_path = recorder.generate_filename()
-                actual_resolution = camera.get_resolution()
+                actual_resolution = camera.get_resolution()  # May differ from config if using full sensor
 
                 if recorder.start_recording(output_path, actual_resolution, fps):
                     logger.info(f"Cat detected! (confidence: {detections[0].confidence:.2f}) - Starting recording")
+                    # Write the frame where cat was detected (don't lose the detection frame)
                     recorder.write_frame(frame)
                 else:
                     logger.warning("Failed to start recording")
 
             # Continue recording if active
+            # Write all frames while recording, regardless of detections
             if recorder.is_recording():
                 recorder.write_frame(frame)
 
                 # Check if recording duration has elapsed
+                # Recording stops automatically after configured duration (default 60s)
                 if not recorder.should_continue_recording():
                     recorder.stop_recording()
 

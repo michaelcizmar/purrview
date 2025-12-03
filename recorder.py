@@ -1,4 +1,21 @@
-"""Video recording management for cat detection events."""
+"""Video recording management for cat detection events.
+
+This module provides a VideoRecorder class for managing video recording
+sessions. It handles file creation, frame writing, timing control, and
+automatic filename generation with timestamps.
+
+The recorder uses OpenCV's VideoWriter with the mp4v codec for compatibility
+on Raspberry Pi. Recordings are saved as MP4 files with timestamps in the
+filename.
+
+Example:
+    Basic usage::
+        recorder = VideoRecorder(output_dir=Path("recordings"), record_seconds=60)
+        output_path = recorder.generate_filename()
+        recorder.start_recording(output_path, (1920, 1080), fps=10)
+        recorder.write_frame(frame)
+        recorder.stop_recording()
+"""
 
 import logging
 import cv2
