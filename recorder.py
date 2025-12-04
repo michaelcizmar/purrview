@@ -70,7 +70,13 @@ class VideoRecorder:
             return False
 
         elapsed = time.time() - self.recording_start_time
-        return elapsed < self.record_seconds
+        should_continue = elapsed < self.record_seconds
+        
+        # Log when recording is about to stop (within 1 second of limit)
+        if not should_continue:
+            logger.debug(f"Recording duration limit reached: elapsed={elapsed:.1f}s, limit={self.record_seconds}s")
+        
+        return should_continue
 
     def start_recording(self, output_path: Path, frame_size: Tuple[int, int], fps: int) -> bool:
         """
@@ -104,7 +110,7 @@ class VideoRecorder:
             self.fps = fps
             self.recording_start_time = time.time()
 
-            logger.info(f"Recording started: {output_path.name}")
+            logger.info(f"Recording started: {output_path.name} (duration: {self.record_seconds}s)")
             return True
         except Exception as e:
             logger.error(f"Error starting recording: {e}")
@@ -158,7 +164,7 @@ class VideoRecorder:
             elapsed = time.time() - self.recording_start_time if self.recording_start_time else 0
             output_path = self.output_path
 
-            logger.info(f"Recording stopped: {output_path.name if output_path else 'unknown'} ({elapsed:.1f}s)")
+            logger.info(f"Recording stopped: {output_path.name if output_path else 'unknown'} (elapsed: {elapsed:.1f}s, expected: {self.record_seconds}s)")
 
             self.recording_start_time = None
             self.output_path = None
