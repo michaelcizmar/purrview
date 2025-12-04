@@ -136,7 +136,8 @@ def get_resolution() -> Tuple[int, int]:
 
 def get_record_seconds() -> int:
     """Get recording duration from config or default."""
-    return get_config_value(_config, "recording", "duration_seconds", default=DEFAULT_RECORD_SECONDS)
+    value = get_config_value(_config, "recording", "duration_seconds", default=DEFAULT_RECORD_SECONDS)
+    return int(value)  # Ensure it's an integer
 
 
 def get_output_dir() -> Path:
