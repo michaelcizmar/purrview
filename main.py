@@ -471,6 +471,7 @@ def main() -> None:
         sys.exit(1)
 
     recorder = VideoRecorder(output_dir=output_dir, record_seconds=record_seconds)
+    logger.info(f"VideoRecorder initialized with record_seconds={record_seconds}")
 
     logger.info("Starting monitoring loop. Press Ctrl+C to stop.")
 
