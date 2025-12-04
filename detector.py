@@ -43,6 +43,9 @@ class Detection:
         >>> x1, y1, x2, y2 = det.bbox
         >>> print(f"Cat at ({x1}, {y1}) to ({x2}, {y2}) with {det.confidence:.0%} confidence")
     """
+    label: str
+    confidence: float
+    bbox: Tuple[float, float, float, float]
 
 
 class CatDetector:
