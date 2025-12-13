@@ -477,7 +477,7 @@ Error: Failed to open camera at 0
 
 ## License
 
-This project is provided as-is for personal use.
+Apache 2.0
 
 ## Notes
 
