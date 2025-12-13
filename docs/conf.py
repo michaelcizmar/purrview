@@ -16,9 +16,9 @@ sys.path.insert(0, str(project_root))
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
-project = 'Cat Viewer'
-copyright = '2024, Cat Detection Recording System'
-author = 'Cat Viewer Project'
+project = 'Purrview'
+copyright = '2025, Michael Cizmar - All Rights Reserved'
+author = 'Michael Cizmar'
 release = '1.0.0'
 
 # -- General configuration ---------------------------------------------------
